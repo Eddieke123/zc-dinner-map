@@ -236,7 +236,7 @@ function draw(){
  function stroke(i,v,w){c.lineWidth=w/scale;c.strokeStyle=v;c.stroke(paths[i])}
  function fill(i,v){c.fillStyle=v;c.fill(paths[i])}
  fill(2,'#141e32');fill(0,'#0e302f');fill(1,'#13354a');stroke(9,'#123852',Math.min(6,1+scale*2));stroke(3,'#1e2b41',Math.min(3,.5+scale*.66));stroke(4,'#263551',Math.min(6,1.2+scale*1.35));
- if(line>0&&line<5){c.setLineDash([5/scale,4/scale]);stroke(4+line,'#75e5ffa8',1.3);c.setLineDash([])}else if(line===7){c.setLineDash([6/scale,5/scale]);c.lineWidth=2.2/scale;c.strokeStyle='#ff9f43cc';c.beginPath();c.moveTo(home[0],home[1]);c.lineTo(815,395);c.lineTo(665,475);c.lineTo(shnu[0],shnu[1]);c.stroke();c.setLineDash([])}
+ if(line>0&&line<5){c.setLineDash([5/scale,4/scale]);stroke(4+line,'#75e5ffa8',1.3);c.setLineDash([])}
  c.restore();
  for(let [n,x,y,a] of roads.slice(0,z<1.4?9:0)){
   let [u,v]=project([x,y]);c.save();c.translate(u,v);let r=a+ang*180/Math.PI;while(r>90)r-=180;while(r< -90)r+=180;c.rotate(r*Math.PI/180);
@@ -277,7 +277,7 @@ function draw(){
   keep(X-2,Y-2,w+4,31);keep(x-7,y-7,14,14);
   dot(x,y,11,col+'25');dot(x,y,6,col);dot(x,y,3,'#101729');
   box(X,Y,w,27,9,'#0d1426',col+'ac');txt(n,X+26,Y+14,col,13,650);
-  c.save();c.translate(X+7,Y+6);c.strokeStyle=col;c.lineWidth=1.5;c.stroke(new Path2D(n==='家'?'M1 7 8 1 15 7M3 6V14H13V6M7 14V10H9V14':n==='上师大'?'M8 1a7 7 0 1 0 0 14 7 7 0 1 0 0-14M1 8h14M8 1v14M3 3c2 2.5 2 7.5 0 10M13 3c-2 2.5-2 7.5 0 10':'M1 5H15V14H1ZM5 5V2H11V5M1 9H15M8 8V11'));c.restore();
+  c.save();c.translate(X+7,Y+6);c.strokeStyle=col;c.lineWidth=1.5;c.stroke(new Path2D(n==='家'?'M1 7 8 1 15 7M3 6V14H13V6M7 14V10H9V14':n==='上师大'?'M6 12a2 2 0 1 0 4 0M5.5 11.5h5L13.5 3.5L10.5 2L8 3.5L5.5 2L2.5 3.5ZM8 11.5V3.5M4.2 7.5h7.6':'M1 5H15V14H1ZM5 5V2H11V5M1 9H15M8 8V11'));c.restore();
   hit.push({rect:[X,Y,w,27],q})
  }
  for(let g of [...groups].reverse()){
