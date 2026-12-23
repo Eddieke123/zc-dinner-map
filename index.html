@@ -62,6 +62,18 @@ dialog{color:inherit;background:#131b2c;border-radius:24px;border:1px solid #465
 .share-box button{background:var(--lime);color:#102007;font-weight:700;padding:7px 12px;border-radius:10px;font-size:12px;flex-shrink:0}
 @media(max-width:480px){nav{display:flex;overflow-x:auto;padding:0 12px 5px;gap:6px}nav button{flex-shrink:0;padding:0 11px;font-size:12.5px}nav button:last-child{font-size:12.5px;gap:4px;border-radius:30px}}
 
+
+#handle{height:28px;cursor:grab;touch-action:none}
+#handle:before{width:46px;height:4.5px;background:#6b7a99;transition:background .15s}
+#sheet.dragging{transition:none!important}
+#sheet{transition:transform .24s cubic-bezier(.22,1,.36,1),height .24s cubic-bezier(.22,1,.36,1)}
+#sheetTop{touch-action:none;user-select:none;height:40px}
+#sheet.mini #feature{display:none}
+#sheet.mini{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#list{-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.sheet-x{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#93a3c2;background:#1c2539;flex-shrink:0}
+@media(max-width:759px){#sheet:not(.mini){padding-bottom:max(22px,env(safe-area-inset-bottom))}}
+
 </style></head>
 <body><a id="fallback" href="lite.html">地图加载中，点此直接看店铺列表</a><style>.primary{font-size:17px}.item strong{font-size:14px}#fallback{position:fixed;z-index:10;bottom:10px;left:15px;background:#15374b;padding:12px;border-radius:12px}</style><style>h1{font-size:clamp(17px,4.7vw,21px)}.logo{width:27px;height:27px}.ride{position:absolute;top:0;left:0;width:89px;height:74px;stroke:none;pointer-events:none;filter:drop-shadow(0 2px 3px #05091f);overflow:visible}.spin,.nod,.swing{transform-box:fill-box;transform-origin:center;animation:roll 1s linear infinite}.nod,.swing{transform-origin:50% 92%;animation:bob 1.35s ease-in-out infinite alternate}.swing{animation-delay:-.7s}@keyframes roll{to{transform:rotate(360deg)}}@keyframes bob{from{transform:translateY(-2px) rotate(-6deg)}to{transform:translateY(2px) rotate(5deg)}}@media(prefers-reduced-motion:reduce){.ride *{animation:none}}</style>
 <svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -133,7 +145,7 @@ function searchText(d){
 
 const lime='#bdff67',pink='#ff80c4',ice='#6aebff',gold='#ffcf68',company=[100,174],home=[938,328],routes=['全区域','钦州北路','宜山路','田林路','漕宝路','公司周边','家附近'],types=['全部','粉面','简餐','中餐','火锅烧烤','异国料理','咖啡甜点'];
 let fav=[];try{fav=JSON.parse(localStorage.getItem('zc-fav')||'[]')}catch{}
-let line=0,budget=0,rating=0,kind='全部',saved=false,sel=shops[0],results=[],cluster=null,expanded=false;
+let line=0,budget=0,rating=0,kind='全部',saved=false,sel=null,results=[],cluster=null,expanded=false;
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),byId=i=>shops.find(d=>d.i===i),desktop=()=>innerWidth>=760;
 let region=false,visible=[],sign='',pending;
 function inView(d){
@@ -146,8 +158,8 @@ function refreshArea(force=false){
  $('here').textContent=region?'全部 '+results.length+' 家':'图内 '+visible.length+' 家';
  let code=visible.map(d=>d.i).join('.');
  if(region&&!cluster&&(force||code!==sign)){
-   if(!visible.includes(sel))sel=visible[0];sign=code;render()
- }else if(force){if(!sel)sel=results[0];render()}
+   if(sel&&!visible.includes(sel))sel=null;sign=code;render()
+ }else if(force){render()}
 }
 let northUp=false;function orient(){northUp=!northUp;let z=scale/base,a=fit(allPts);base=a[2];if(z<1.05)[cx,cy,scale]=a;else scale=z*base;$('north').querySelector('svg').style.transform='rotate('+ang+'rad)';request();toast(ang?'通勤方向 · 公司在上方':'正北朝上')}
 let W,H,ang,co,si,cx,cy,scale,base,origin,hit=[],frame,anim=0;
@@ -369,20 +381,72 @@ canvas.onpointerup=e=>{
    else {cluster=g.arr;sel=g.d;render();expand(true)}
   }else pick(g.d.i,false)
  }else{
-  let now=performance.now();if(now-lastTap<330)move(...inverse(x,y),scale*2);lastTap=now
+  let now=performance.now();if(now-lastTap<330){move(...inverse(x,y),scale*2)}else if(sel&&!desktop()){sel=null;render()}lastTap=now
  }
 };
 canvas.addEventListener('wheel',e=>{e.preventDefault();anchor(inverse(e.clientX,e.clientY),e.clientX,e.clientY,scale*Math.exp(-e.deltaY*.002))},{passive:false})
 
 let timeout;function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(timeout);timeout=setTimeout(()=>$('toast').hidden=true,1700)}
-function expand(open=!expanded){expanded=desktop()?false:open;sheet.classList.toggle('expanded',expanded);if((!expanded||desktop())&&!open&&cluster){cluster=null;render()}}
-let sy=0;$('handle').onpointerdown=e=>{sy=e.clientY;e.target.setPointerCapture(e.pointerId)};$('handle').onpointerup=e=>expand(Math.abs(e.clientY-sy)>15?e.clientY<sy:!expanded);
+function expand(open=!expanded){expanded=desktop()?false:open;sheet.classList.toggle('expanded',expanded);sheet.classList.toggle('mini',!desktop()&&!sel&&!expanded);if((!expanded||desktop())&&!open&&cluster){cluster=null;render()}}
+
+(function setupSheetSwipe(){
+ let sy=0,st=0,dy=0,dragging=false,pid=null,fromZone=null;
+ const startDrag=(e,zone)=>{
+  if(desktop())return;
+  if(e.target.closest('select,option,a,input,textarea'))return;
+  if(zone==='top'&&e.target.closest('#here'))return;
+  sy=e.clientY;st=performance.now();dy=0;dragging=true;pid=e.pointerId;fromZone=zone;
+  try{e.currentTarget.setPointerCapture(pid)}catch{}
+ };
+ const moveDrag=e=>{
+  if(!dragging||e.pointerId!==pid)return;
+  dy=e.clientY-sy;
+  if(Math.abs(dy)<6)return;
+  sheet.classList.add('dragging');
+  // Live rubber-band / follow visual feedback
+  const clamp=expanded?Math.max(-36,Math.min(320,dy)):Math.max(-260,Math.min(120,dy));
+  sheet.style.transform='translateY('+clamp+'px)';
+ };
+ const endDrag=e=>{
+  if(!dragging||e.pointerId!==pid)return;
+  dragging=false;pid=null;
+  sheet.classList.remove('dragging');
+  sheet.style.transform='';
+  const dt=Math.max(16,performance.now()-st),vel=dy/dt; // px/ms (negative = swipe up)
+  if(Math.abs(dy)<10){
+   if(fromZone==='handle')expand(!expanded);
+   return;
+  }
+  const fastUp=vel<-0.32||dy<-38;
+  const fastDown=vel>0.32||dy>38;
+  if(fastUp){
+   expand(true);
+  }else if(fastDown){
+   if(expanded)expand(false);
+   else if(sel){sel=null;render()}
+  }
+ };
+ ['handle','sheetTop'].forEach(id=>{
+  const el=$(id);
+  el.addEventListener('pointerdown',e=>startDrag(e,id==='handle'?'handle':'top'));
+  el.addEventListener('pointermove',moveDrag);
+  el.addEventListener('pointerup',endDrag);
+  el.addEventListener('pointercancel',endDrag);
+ });
+ // Also allow fast swipe-down from top of #list when scrolled to 0
+ let lsy=0,lst=0,lTrack=false;
+ const listEl=$('list');
+ listEl.addEventListener('touchstart',e=>{if(expanded&&listEl.scrollTop<=0){lsy=e.touches[0].clientY;lst=performance.now();lTrack=true}else lTrack=false},{passive:true});
+ listEl.addEventListener('touchmove',e=>{if(!lTrack)return;let d=e.touches[0].clientY-lsy;if(d>0&&listEl.scrollTop<=0){sheet.classList.add('dragging');sheet.style.transform='translateY('+Math.min(240,d*.75)+'px)'}},{passive:true});
+ listEl.addEventListener('touchend',e=>{if(!lTrack)return;lTrack=false;sheet.classList.remove('dragging');sheet.style.transform='';let d=e.changedTouches[0].clientY-lsy,v=d/Math.max(16,performance.now()-lst);if(d>55||v>0.42)expand(false)},{passive:true});
+})();
+
 function filter(){
  region=false;cluster=null;
  results=shops.filter(d=>(line===0||(line<5?d.l.includes(line):distance(d.xy,line===5?company:home)<=260))&&(!budget||d.p<=budget)&&d.s>=rating&&(kind==='全部'?(saved||!isNonMeal(d)):d.k===kind)&&(!saved||fav.includes(d.i)));
  let s=$('sort').selectedIndex;
  if(s)results.sort((a,b)=>s===1?a.p-b.p||b.s-a.s:s===2?b.s-a.s||a.p-b.p:(a.xy[0]-b.xy[0])*(s===3?1:-1));
- sel=results[0];render();$('list').scrollTop=0;
+ if(sel&&!results.includes(sel))sel=null;render();$('list').scrollTop=0;
  if(W){
  if(line>=5)move(...fit([line===5?company:home,...results.map(d=>d.xy)]));
  else if(results.length&&results.length<12)move(...fit(results.map(d=>d.xy)));
@@ -414,7 +478,8 @@ function render(){
  $('total').innerHTML=(cluster?'附近店铺':region?'图内':saved?'我的收藏':line?routes[line]:'全部店铺')+' <small>'+arr.length+' 家</small>'+ic('up');
  $('total').onclick=cluster?()=>{cluster=null;render();expand(false)}:()=>expand();
  $('sort').style.display=cluster?'none':'';if(cluster)$('here').hidden=true;
- $('feature').innerHTML=!d?'<div class="empty">没有符合条件的店<button onclick="resetAll()">查看全部</button></div>':
+ sheet.classList.toggle('mini',!desktop()&&!d&&!expanded);
+ $('feature').innerHTML=!d?(results.length?'':'<div class="empty">没有符合条件的店<button onclick="resetAll()">查看全部</button></div>'):
  '<div class="fcard"><img class="fthumb" src="'+thumbUrl(d)+'" alt="" onclick="detail()"><div class="fbody"><div class="row space"><button class="primary" onclick="detail()"><strong>'+named(d)+'</strong></button><button class="tag" onclick="detail()">'+d.z+'</button>'+heart(d)+'</div><div class="meta">'+score(d)+'<span>'+source(d)+(d.t!=null?' '+d.t+'评':'')+'</span><span><b>人均 ¥'+d.p+'</b></span><span>'+d.c+'</span></div><button class="address" onclick="detail()">'+d.a+'</button></div></div><div class="actions row">'+ext(link(d),source(d)+'门店','out')+ext(amap(d),'高德找店','nav')+(d.t!=null?ext(dpSearch(d),'点评搜索','out','dpfind'):'')+'<button aria-label="向朋友推荐这家" class="icon glass" style="color:#ff94c2;border-color:#ff82b644" onclick="openRecs(1,sel)" title="推荐这家">✨</button><button aria-label="完整店名、点评与地址" class="icon glass" onclick="detail()">'+ic('more')+'</button></div>'+recStrip(d);
  $('list').innerHTML=(cluster?'<button style="padding:12px 0;color:var(--lime)" onclick="cluster=null;render();expand(false)">← 返回全部结果</button>':'')+arr.filter(x=>x!==sel).map(x=>item(x)).join('');
  request()
